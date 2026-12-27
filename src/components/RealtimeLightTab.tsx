@@ -1,12 +1,13 @@
 import React from 'react';
 import { Play, Radio, Square, Sun, Zap } from 'lucide-react';
+import type { KeyboardModelDef } from '../data/devices';
 import { DEFAULT_COLOR_SWATCHES } from '../data/lightingModes';
 import { REALTIME_LIGHT_MODES, hslToRgb, scaleRgb } from '../data/musicModes';
-import { XS75T_BOARD, XS75T_KEYS } from '../data/xs75tLayout';
 import { hexToRgb, rgbToHex } from '../hid/protocol';
 import type { RealtimeLightConfig, TransportMode, Xs75tTransport } from '../hid/types';
 
 interface RealtimeLightTabProps {
+  model: KeyboardModelDef;
   mode: TransportMode;
   config: RealtimeLightConfig;
   getTransport: () => Xs75tTransport | null;
@@ -15,6 +16,7 @@ interface RealtimeLightTabProps {
 }
 
 export const RealtimeLightTab: React.FC<RealtimeLightTabProps> = ({
+  model,
   mode,
   config,
   getTransport,
@@ -24,6 +26,8 @@ export const RealtimeLightTab: React.FC<RealtimeLightTabProps> = ({
   const [running, setRunning] = React.useState(false);
   const cfgRef = React.useRef(config);
   cfgRef.current = config;
+  const modelRef = React.useRef(model);
+  modelRef.current = model;
   const runningRef = React.useRef(running);
   runningRef.current = running;
   const onPreviewRef = React.useRef(onPreviewColors);
@@ -37,6 +41,7 @@ export const RealtimeLightTab: React.FC<RealtimeLightTabProps> = ({
 
     const tick = (now: number) => {
       const c = cfgRef.current;
+      const m = modelRef.current;
       const spd = 0.4 + c.speed * 0.45;
       const t = ((now - startMs) / 1000) * spd;
       const bri = c.brightness / 5;
@@ -45,9 +50,9 @@ export const RealtimeLightTab: React.FC<RealtimeLightTabProps> = ({
       const nextColors: Record<number, string> = {};
       const entries: Array<[number, number, number, number]> = [];
 
-      for (const k of XS75T_KEYS) {
-        const u = k.col / (XS75T_BOARD.cols - 1);
-        const v = k.row / (XS75T_BOARD.rows - 1);
+      for (const k of m.keys) {
+        const u = k.col / Math.max(1, m.board.cols - 1);
+        const v = k.row / Math.max(1, m.board.rows - 1);
         const dx = u - 0.5;
         const dy = v - 0.5;
         const dist = Math.sqrt(dx * dx + dy * dy);

@@ -1,4 +1,5 @@
-import { XS75T_BOARD, XS75T_KEYS } from '../data/xs75tLayout';
+import { XS75T_MODEL, type KeyboardModelDef } from '../data/devices';
+import { XS75T_KEYS, type Xs75tKeyDef } from '../data/xs75tLayout';
 import { hslToRgb, scaleRgb } from '../data/musicModes';
 import { hexToRgb, rgbToHex } from '../hid/protocol';
 import type { LightingConfig } from '../hid/types';
@@ -47,11 +48,14 @@ function getAutoDemoRipples(timeSec: number, speedFactor: number): KeyRipple[] {
 export function computeBuiltInLightFrame(
   cfg: LightingConfig,
   timeSec: number,
-  userRipples: KeyRipple[] = []
+  userRipples: KeyRipple[] = [],
+  model: KeyboardModelDef = XS75T_MODEL
 ): Record<number, string> {
   const out: Record<number, string> = {};
+  const keys = model.keys;
+  const board = model.board;
   if (cfg.mode === 0 || cfg.brightness <= 0) {
-    for (const k of XS75T_KEYS) out[k.lightIndex] = '#000000';
+    for (const k of keys) out[k.lightIndex] = '#000000';
     return out;
   }
 
@@ -60,14 +64,14 @@ export function computeBuiltInLightFrame(
   const t = timeSec * spd;
   const dir = cfg.direction === 1 ? -1 : 1;
   const baseRgb = hexToRgb(cfg.color || '#22d3ee');
-  const maxCol = Math.max(1, XS75T_BOARD.cols - 1);
-  const maxRow = Math.max(1, XS75T_BOARD.rows - 1);
+  const maxCol = Math.max(1, board.cols - 1);
+  const maxRow = Math.max(1, board.rows - 1);
 
   const ripples = REACTIVE_MODES.has(cfg.mode)
     ? [...userRipples.filter((r) => timeSec - r.timeSec >= 0 && timeSec - r.timeSec < 2.2), ...getAutoDemoRipples(timeSec, spd)]
     : [];
 
-  for (const k of XS75T_KEYS) {
+  for (const k of keys) {
     const u = k.col / maxCol;
     const v = k.row / maxRow;
     const dx = u - 0.5;
@@ -334,12 +338,18 @@ const MANUAL_LABEL_MAP: Record<string, number[]> = {
   F12: [13],
 };
 
-export function resolveManualHighlightIndices(keys: string[]): number[] {
+export function resolveManualHighlightIndices(
+  keys: string[],
+  modelKeys: Xs75tKeyDef[] = XS75T_KEYS
+): number[] {
+  const valid = new Set(modelKeys.map((k) => k.keyIndex));
   const result = new Set<number>();
   for (const label of keys) {
     const indices = MANUAL_LABEL_MAP[label.trim()];
     if (indices) {
-      for (const idx of indices) result.add(idx);
+      for (const idx of indices) {
+        if (valid.has(idx)) result.add(idx);
+      }
     }
   }
   return Array.from(result);

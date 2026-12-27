@@ -107,6 +107,9 @@ export interface HidLogEntry {
 export interface DeviceStatus {
   mode: TransportMode;
   productName: string;
+  vendorId?: number;
+  productId?: number;
+  productNames?: string[];
   hasControl: boolean;
   hasLcd: boolean;
   battery: number | null;

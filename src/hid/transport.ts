@@ -1,3 +1,4 @@
+import type { KeyboardModelDef } from '../data/devices';
 import {
   CMD_DELAY_MS,
   VENDOR_USAGE,
@@ -95,26 +96,49 @@ export function isWebHidSupported(): boolean {
   return typeof navigator !== 'undefined' && 'hid' in navigator && !!navigator.hid;
 }
 
-export async function findAuthorizedDevices(): Promise<HIDDevice[]> {
-  if (!isWebHidSupported() || !navigator.hid) return [];
-  const all = await navigator.hid.getDevices();
-  return all.filter((d) => d.vendorId === XS75T_VID && d.productId === XS75T_PID);
+function getUniqueFilters(models?: KeyboardModelDef[]): Array<{ vendorId: number; productId: number }> {
+  if (!models || models.length === 0) {
+    return [{ vendorId: XS75T_VID, productId: XS75T_PID }];
+  }
+  const seen = new Set<string>();
+  const out: Array<{ vendorId: number; productId: number }> = [];
+  for (const m of models) {
+    const key = `${m.vid}:${m.pid}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ vendorId: m.vid, productId: m.pid });
+  }
+  return out;
 }
 
-export async function requestXs75tDevices(): Promise<HIDDevice[]> {
+export async function findAuthorizedDevices(models?: KeyboardModelDef[]): Promise<HIDDevice[]> {
+  if (!isWebHidSupported() || !navigator.hid) return [];
+  const all = await navigator.hid.getDevices();
+  const filters = getUniqueFilters(models);
+  return all.filter((d) =>
+    filters.some((f) => d.vendorId === f.vendorId && d.productId === f.productId)
+  );
+}
+
+export async function requestXs75tDevices(
+  models?: KeyboardModelDef[],
+  allowAnyDevice = false
+): Promise<HIDDevice[]> {
   if (!isWebHidSupported() || !navigator.hid) {
     throw new Error('当前浏览器不支持 WebHID，请使用 Chrome 或 Edge');
   }
   const selected = await navigator.hid.requestDevice({
-    filters: [{ vendorId: XS75T_VID, productId: XS75T_PID }],
+    filters: allowAnyDevice ? [] : getUniqueFilters(models),
   });
   if (selected.length === 0) return [];
   // Merge with any previously authorized interfaces (important for USB dual-interface mode)
-  const existing = await findAuthorizedDevices();
+  const existing = await findAuthorizedDevices(models);
   const map = new Map<HIDDevice, true>();
   for (const d of [...existing, ...selected]) map.set(d, true);
   return Array.from(map.keys());
 }
+
+export const requestHelloGanssDevices = requestXs75tDevices;
 
 export class WebHidXs75tTransport implements Xs75tTransport {
   private w24gDev: HIDDevice | null = null;
@@ -136,9 +160,19 @@ export class WebHidXs75tTransport implements Xs75tTransport {
 
     const mode = this.usbCtlDev ? 'usb' : this.w24gDev ? 'w24g' : 'disconnected';
     const primary = this.usbCtlDev ?? this.w24gDev ?? this.usbLcdDev;
+    const productNames = Array.from(
+      new Set(
+        devices
+          .map((d) => d.productName?.trim())
+          .filter((n): n is string => Boolean(n))
+      )
+    );
     this._status = {
       mode,
-      productName: primary?.productName || 'HelloGanss XS75T',
+      productName: primary?.productName || 'HelloGanss Keyboard',
+      vendorId: primary?.vendorId,
+      productId: primary?.productId,
+      productNames,
       hasControl: !!(this.usbCtlDev || this.w24gDev),
       hasLcd: !!this.usbLcdDev || !!this.w24gDev,
       battery: null,

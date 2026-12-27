@@ -1,10 +1,11 @@
 import React from 'react';
 import { Eraser, PaintBucket, Plus, Send, Sun, Trash2 } from 'lucide-react';
+import { computeZonesForKeys, type KeyboardModelDef } from '../data/devices';
 import { DEFAULT_COLOR_SWATCHES } from '../data/lightingModes';
-import { XS75T_KEYS, XS75T_ZONES } from '../data/xs75tLayout';
 import type { TransportMode, UserRgbPreset } from '../hid/types';
 
 interface UserLightTabProps {
+  model: KeyboardModelDef;
   mode: TransportMode;
   brightness: number;
   presets: UserRgbPreset[];
@@ -23,6 +24,7 @@ interface UserLightTabProps {
 }
 
 export const UserLightTab: React.FC<UserLightTabProps> = ({
+  model,
   mode,
   brightness,
   presets,
@@ -40,6 +42,7 @@ export const UserLightTab: React.FC<UserLightTabProps> = ({
   onApply,
 }) => {
   const [newName, setNewName] = React.useState('');
+  const zones = React.useMemo(() => computeZonesForKeys(model.keys), [model.keys]);
 
   const activePreset = presets.find((p) => p.id === activePresetId) ?? presets[0];
   const colors = activePreset?.colors ?? {};
@@ -52,7 +55,7 @@ export const UserLightTab: React.FC<UserLightTabProps> = ({
 
   const paintAll = (hex: string) => {
     const next: Record<number, string> = {};
-    for (const k of XS75T_KEYS) next[k.lightIndex] = hex;
+    for (const k of model.keys) next[k.lightIndex] = hex;
     onUpdateColors(next);
   };
 
@@ -146,35 +149,44 @@ export const UserLightTab: React.FC<UserLightTabProps> = ({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => paintZone(XS75T_ZONES.wasd, brushColor)}
+              onClick={() => paintZone(zones.wasd, brushColor)}
               className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 hover:border-cyan-500/60"
             >
               WASD
             </button>
             <button
               type="button"
-              onClick={() => paintZone(XS75T_ZONES.arrows, brushColor)}
+              onClick={() => paintZone(zones.arrows, brushColor)}
               className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 hover:border-cyan-500/60"
             >
               方向键
             </button>
             <button
               type="button"
-              onClick={() => paintZone(XS75T_ZONES.numbers, brushColor)}
+              onClick={() => paintZone(zones.numbers, brushColor)}
               className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 hover:border-cyan-500/60"
             >
               数字区 1–0
             </button>
             <button
               type="button"
-              onClick={() => paintZone(XS75T_ZONES.fnRow, brushColor)}
+              onClick={() => paintZone(zones.fnRow, brushColor)}
               className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 hover:border-cyan-500/60"
             >
               F1–F12
             </button>
+            {zones.numpad.length > 0 && (
+              <button
+                type="button"
+                onClick={() => paintZone(zones.numpad, brushColor)}
+                className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 hover:border-cyan-500/60"
+              >
+                数字小键盘
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => paintZone(XS75T_ZONES.modifiers, brushColor)}
+              onClick={() => paintZone(zones.modifiers, brushColor)}
               className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-1.5 text-xs text-zinc-200 hover:border-cyan-500/60"
             >
               功能修饰键

@@ -8,11 +8,13 @@ import {
   MOUSE_ACTIONS,
   WIN_SHORTCUTS,
 } from '../data/keycodes';
-import { XS75T_KEY_BY_INDEX, type Xs75tKeyDef } from '../data/xs75tLayout';
+import type { KeyboardModelDef } from '../data/devices';
+import type { Xs75tKeyDef } from '../data/xs75tLayout';
 import type { KeyAction, MacroDef, TransportMode } from '../hid/types';
 import { formatActionShort } from '../utils/keyDisplay';
 
 interface KeymapTabProps {
+  model: KeyboardModelDef;
   mode: TransportMode;
   fnLayer: boolean;
   layerActions: Record<number, KeyAction>;
@@ -29,6 +31,7 @@ interface KeymapTabProps {
 type EditorTab = 'default' | 'disable' | 'key' | 'multikey' | 'mouse' | 'media' | 'winShortcut' | 'macro';
 
 export const KeymapTab: React.FC<KeymapTabProps> = ({
+  model,
   mode,
   fnLayer,
   layerActions,
@@ -43,7 +46,7 @@ export const KeymapTab: React.FC<KeymapTabProps> = ({
 }) => {
   const [capturing, setCapturing] = React.useState(false);
 
-  const selectedKey = XS75T_KEY_BY_INDEX.get(selectedKeyIndex);
+  const selectedKey = model.keys.find((k) => k.keyIndex === selectedKeyIndex) ?? model.keys[0];
   const currentAction: KeyAction = layerActions[selectedKeyIndex] ?? { type: 'default' };
   const [editorTab, setEditorTab] = React.useState<EditorTab>(currentAction.type);
 

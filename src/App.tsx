@@ -22,6 +22,7 @@ import { MusicTab } from './components/MusicTab';
 import { RealtimeLightTab } from './components/RealtimeLightTab';
 import { SystemTab } from './components/SystemTab';
 import { UserLightTab } from './components/UserLightTab';
+import { BUILTIN_MODELS, detectModelFromDeviceInfo, type KeyboardModelDef } from './data/devices';
 import { LIGHTING_MODE_MAP } from './data/lightingModes';
 import type { Xs75tKeyDef } from './data/xs75tLayout';
 import { MockXs75tTransport } from './hid/mockTransport';
@@ -41,7 +42,18 @@ import type {
   Xs75tTransport,
 } from './hid/types';
 import { computeBuiltInLightFrame, type KeyRipple } from './utils/lightingPreview';
-import { createDefaultProfile, exportProfileJson, importProfileFile, loadProfile, saveProfile } from './utils/storage';
+import {
+  createDefaultProfile,
+  exportProfileJson,
+  importProfileFile,
+  loadActiveModelId,
+  loadCustomModels,
+  loadProfile,
+  saveActiveModelId,
+  saveCustomModels,
+  saveProfile,
+} from './utils/storage';
+import { exportModelJson, parseHelloGanssLayoutXml } from './utils/xmlLayoutParser';
 
 type TabId =
   | 'keymap'
@@ -77,7 +89,34 @@ const DISCONNECTED_STATUS: DeviceStatus = {
 export const App: React.FC = () => {
   const [tab, setTab] = React.useState<TabId>('keymap');
   const [fnLayer, setFnLayer] = React.useState(false);
-  const [profile, setProfile] = React.useState<Xs75tProfile>(() => loadProfile());
+
+  // Multi-model registry & active model selection
+  const [customModels, setCustomModels] = React.useState<KeyboardModelDef[]>(() => loadCustomModels());
+  const allModels = React.useMemo(() => [...BUILTIN_MODELS, ...customModels], [customModels]);
+  const [activeModelId, setActiveModelId] = React.useState<string>(() => {
+    const saved = loadActiveModelId();
+    const initModels = [...BUILTIN_MODELS, ...loadCustomModels()];
+    return initModels.some((m) => m.id === saved) ? saved : 'xs75t';
+  });
+  const activeModel = React.useMemo(
+    () => allModels.find((m) => m.id === activeModelId) ?? BUILTIN_MODELS[0],
+    [allModels, activeModelId]
+  );
+  const [autoDetectedModelId, setAutoDetectedModelId] = React.useState<string | null>(null);
+
+  // Keep profile bound atomically to its modelId so switching never clobbers another model's config
+  const [profileBundle, setProfileBundle] = React.useState<{ modelId: string; profile: Xs75tProfile }>(() => ({
+    modelId: activeModel.id,
+    profile: loadProfile(activeModel.id),
+  }));
+  const profile = profileBundle.profile;
+  const setProfile = React.useCallback((updater: Xs75tProfile | ((prev: Xs75tProfile) => Xs75tProfile)) => {
+    setProfileBundle((cur) => ({
+      modelId: cur.modelId,
+      profile: typeof updater === 'function' ? updater(cur.profile) : updater,
+    }));
+  }, []);
+
   const [frames, setFrames] = React.useState<LcdFrame[]>([]);
   const [status, setStatus] = React.useState<DeviceStatus>(DISCONNECTED_STATUS);
   const [busy, setBusy] = React.useState(false);
@@ -88,7 +127,7 @@ export const App: React.FC = () => {
 
   // Persistent keyboard stage state
   const [stageCollapsed, setStageCollapsed] = React.useState(false);
-  const [selectedKeyIndex, setSelectedKeyIndex] = React.useState<number>(1);
+  const [selectedKeyIndex, setSelectedKeyIndex] = React.useState<number>(() => activeModel.keys[0]?.keyIndex ?? 1);
   const [brushColor, setBrushColor] = React.useState('#22d3ee');
   const [eraser, setEraser] = React.useState(false);
   const [lightingPreviewColors, setLightingPreviewColors] = React.useState<Record<number, string>>({});
@@ -101,12 +140,42 @@ export const App: React.FC = () => {
   const isPaintingRef = React.useRef(false);
   const lightingCfgRef = React.useRef(profile.lighting);
   lightingCfgRef.current = profile.lighting;
+  const activeModelRef = React.useRef(activeModel);
+  activeModelRef.current = activeModel;
+  const allModelsRef = React.useRef(allModels);
+  allModelsRef.current = allModels;
   const ripplesRef = React.useRef<KeyRipple[]>([]);
   const lightingStartRef = React.useRef<number>(performance.now());
   const logSeqRef = React.useRef(1);
   const webHidSupported = React.useMemo(() => isWebHidSupported(), []);
 
   const getTransport = React.useCallback(() => transportRef.current, []);
+
+  // Persist custom models & active model selection
+  React.useEffect(() => {
+    saveCustomModels(customModels);
+  }, [customModels]);
+
+  React.useEffect(() => {
+    saveActiveModelId(activeModelId);
+  }, [activeModelId]);
+
+  // Persist profile automatically to its bound modelId in localStorage
+  React.useEffect(() => {
+    saveProfile(profileBundle.profile, profileBundle.modelId);
+  }, [profileBundle]);
+
+  const switchModel = React.useCallback(
+    (model: KeyboardModelDef, autoDetected = false) => {
+      setActiveModelId(model.id);
+      setProfileBundle({ modelId: model.id, profile: loadProfile(model.id) });
+      setSelectedKeyIndex(model.keys[0]?.keyIndex ?? 1);
+      setManualHoverKeys([]);
+      ripplesRef.current = [];
+      if (!autoDetected) setAutoDetectedModelId(null);
+    },
+    []
+  );
 
   // Animate built-in 20 lighting modes whenever on lighting or lcd tab
   React.useEffect(() => {
@@ -115,7 +184,9 @@ export const App: React.FC = () => {
     const tick = (now: number) => {
       const timeSec = (now - lightingStartRef.current) / 1000;
       ripplesRef.current = ripplesRef.current.filter((r) => timeSec - r.timeSec < 2.4);
-      setLightingPreviewColors(computeBuiltInLightFrame(lightingCfgRef.current, timeSec, ripplesRef.current));
+      setLightingPreviewColors(
+        computeBuiltInLightFrame(lightingCfgRef.current, timeSec, ripplesRef.current, activeModelRef.current)
+      );
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -139,11 +210,6 @@ export const App: React.FC = () => {
     ];
   }, []);
 
-  // Persist profile automatically to localStorage
-  React.useEffect(() => {
-    saveProfile(profile);
-  }, [profile]);
-
   const pushLog = React.useCallback((entry: Omit<HidLogEntry, 'id' | 'ts'>) => {
     const id = logSeqRef.current++;
     const ts = new Date().toTimeString().slice(0, 8);
@@ -161,6 +227,31 @@ export const App: React.FC = () => {
     async (t: Xs75tTransport) => {
       transportRef.current = t;
       setStatus(t.status);
+      if (t.status.mode === 'w24g' || t.status.mode === 'usb') {
+        const names = t.status.productNames?.length ? t.status.productNames : [t.status.productName];
+        const detection = detectModelFromDeviceInfo(
+          { vendorId: t.status.vendorId, productId: t.status.productId, productNames: names },
+          allModelsRef.current
+        );
+        if (detection.confident && detection.model) {
+          switchModel(detection.model, true);
+          setAutoDetectedModelId(detection.model.id);
+          pushLog({
+            dir: 'INFO',
+            channel: t.status.mode === 'usb' ? 'USB-CTL' : '2.4G',
+            note: `已自动识别机型: ${detection.model.name} (${detection.reason})`,
+          });
+          showToast(`已自动识别机型：${detection.model.name}`);
+        } else {
+          setAutoDetectedModelId(null);
+          if (t.status.mode === 'w24g') {
+            showToast(`已连接 2.4G 接收器（当前布局：${activeModelRef.current.name}，可在顶部切换机型）`);
+          }
+        }
+      } else {
+        setAutoDetectedModelId(null);
+      }
+
       if (t.status.mode === 'w24g' || t.status.mode === 'demo') {
         const ok = await t.ping();
         if (ok) {
@@ -169,14 +260,14 @@ export const App: React.FC = () => {
         }
       }
     },
-    []
+    [switchModel, pushLog, showToast]
   );
 
   // Auto-reconnect previously authorized WebHID devices
   React.useEffect(() => {
     if (!webHidSupported) return;
     let cancelled = false;
-    findAuthorizedDevices()
+    findAuthorizedDevices(allModelsRef.current)
       .then(async (devs) => {
         if (cancelled || devs.length === 0) return;
         const t = new WebHidXs75tTransport(devs, pushLog);
@@ -212,18 +303,41 @@ export const App: React.FC = () => {
   const handleConnect = async () => {
     setBusy(true);
     try {
-      const devs = await requestXs75tDevices();
+      const devs = await requestXs75tDevices(allModelsRef.current);
       if (devs.length === 0) return;
       if (transportRef.current) await transportRef.current.disconnect();
       const t = new WebHidXs75tTransport(devs, pushLog);
       await t.open();
       await bindTransport(t);
-      showToast('键盘已连接');
+      showToast(`键盘已连接（${activeModelRef.current.name}）`);
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e), 'err');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleImportXml = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = parseHelloGanssLayoutXml(text, file.name);
+      setCustomModels((prev) => {
+        const rest = prev.filter((m) => m.id !== parsed.id);
+        return [...rest, parsed];
+      });
+      switchModel(parsed, false);
+      showToast(`已从 XML 生成「${parsed.name}」布局（${parsed.keys.length} 键）`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e), 'err');
+    }
+  };
+
+  const handleDeleteCustomModel = (id: string) => {
+    setCustomModels((prev) => prev.filter((m) => m.id !== id));
+    if (activeModelId === id) {
+      switchModel(BUILTIN_MODELS[0], false);
+    }
+    showToast('已移除自定义 XML 机型');
   };
 
   const handleEnterDemo = async () => {
@@ -238,6 +352,7 @@ export const App: React.FC = () => {
       await transportRef.current.disconnect();
       transportRef.current = null;
     }
+    setAutoDetectedModelId(null);
     setStatus(DISCONNECTED_STATUS);
   };
 
@@ -406,18 +521,22 @@ export const App: React.FC = () => {
           stageBadge: systemHighlightKeys.length > 0 ? '系统锁定键位高亮' : '系统设置',
           hintText: '已锁定/切换模式的按键会以琥珀色光环高亮显示',
         };
-      case 'manual':
+      case 'manual': {
+        const validKeys = new Set(activeModel.keys.map((k) => k.keyIndex));
+        const filteredHover = manualHoverKeys.filter((idx) => validKeys.has(idx));
         return {
           mode: 'keymap' as const,
           layerActions: profile.baseLayer,
-          highlightKeyIndices: manualHoverKeys,
+          highlightKeyIndices: filteredHover,
           lcdPreviewUrl: lcdUrl,
-          stageBadge: manualHoverKeys.length > 0 ? '说明书组合键高亮' : '按键说明书对照',
+          stageBadge: filteredHover.length > 0 ? '说明书组合键高亮' : '按键说明书对照',
           hintText: '鼠标悬停下方任意快捷键条目，即可在模拟键盘上高亮对应按键',
         };
+      }
     }
   }, [
     tab,
+    activeModel.keys,
     activeLcdPreviewUrl,
     frames,
     selectedKeyIndex,
@@ -438,16 +557,26 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       <Header
         status={status}
+        models={allModels}
+        activeModel={activeModel}
+        autoDetectedModelId={autoDetectedModelId}
         webHidSupported={webHidSupported}
         busy={busy}
         logOpen={logOpen}
         logCount={logs.length}
+        onSelectModel={(id) => {
+          const found = allModels.find((m) => m.id === id);
+          if (found) switchModel(found, false);
+        }}
+        onImportXml={(file) => void handleImportXml(file)}
+        onExportModel={() => exportModelJson(activeModel)}
+        onDeleteCustomModel={handleDeleteCustomModel}
         onConnect={() => void handleConnect()}
         onEnterDemo={() => void handleEnterDemo()}
         onDisconnect={() => void handleDisconnect()}
         onRefreshBattery={() => void runAction('刷新电量', async (t) => { await t.getBattery(); })}
         onSyncTime={() => void runAction('同步屏幕时间', (t) => t.syncTime(new Date(), 1))}
-        onExport={() => exportProfileJson(profile)}
+        onExport={() => exportProfileJson(profile, activeModel.id)}
         onImport={(file) => {
           importProfileFile(file)
             .then((p) => {
@@ -485,6 +614,7 @@ export const App: React.FC = () => {
         {/* Persistent interactive simulated keyboard stage across all tabs */}
         <div className="mb-5">
           <KeyboardCanvas
+            model={activeModel}
             mode={stageProps.mode}
             selectedKeyIndex={stageProps.selectedKeyIndex}
             highlightKeyIndices={stageProps.highlightKeyIndices}
@@ -511,6 +641,7 @@ export const App: React.FC = () => {
 
         {tab === 'keymap' && (
           <KeymapTab
+            model={activeModel}
             mode={status.mode}
             fnLayer={fnLayer}
             layerActions={layerActions}
@@ -537,6 +668,7 @@ export const App: React.FC = () => {
 
         {tab === 'userRgb' && (
           <UserLightTab
+            model={activeModel}
             mode={status.mode}
             brightness={profile.userRgb.brightness}
             presets={profile.userRgb.presets}
@@ -598,6 +730,7 @@ export const App: React.FC = () => {
 
         {tab === 'realtime' && (
           <RealtimeLightTab
+            model={activeModel}
             mode={status.mode}
             config={profile.realtimeLight}
             getTransport={getTransport}
@@ -608,6 +741,7 @@ export const App: React.FC = () => {
 
         {tab === 'music' && (
           <MusicTab
+            model={activeModel}
             mode={status.mode}
             presets={profile.music.presets}
             activePresetId={profile.music.activePresetId}
@@ -631,6 +765,7 @@ export const App: React.FC = () => {
 
         {tab === 'lcd' && (
           <LcdTab
+            model={activeModel}
             mode={status.mode}
             hasLcdChannel={status.hasLcd}
             frames={frames}

@@ -17,7 +17,7 @@ import {
   Undo2,
   Upload,
 } from 'lucide-react';
-import { XS75T_LCD } from '../data/xs75tLayout';
+import type { KeyboardModelDef } from '../data/devices';
 import { LCD_FRAME_BYTES, LCD_HEADER_SIZE } from '../hid/protocol';
 import type { LcdFrame, TransportMode } from '../hid/types';
 import {
@@ -34,6 +34,7 @@ import {
 } from '../utils/lcdMedia';
 
 interface LcdTabProps {
+  model: KeyboardModelDef;
   mode: TransportMode;
   hasLcdChannel: boolean;
   frames: LcdFrame[];
@@ -46,25 +47,8 @@ interface LcdTabProps {
   onActivePreviewUrl?: (url: string | null) => void;
 }
 
-const W = XS75T_LCD.width; // 240
-const H = XS75T_LCD.height; // 135
-
-function createBlankFrame(bgHex = '#000000'): LcdFrame {
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = bgHex;
-  ctx.fillRect(0, 0, W, H);
-  return {
-    id: `blank-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    rgba: ctx.getImageData(0, 0, W, H).data,
-    delayMs: 100,
-    previewUrl: c.toDataURL('image/png'),
-  };
-}
-
 export const LcdTab: React.FC<LcdTabProps> = ({
+  model,
   mode,
   hasLcdChannel,
   frames,
@@ -76,6 +60,25 @@ export const LcdTab: React.FC<LcdTabProps> = ({
   onOpenManual,
   onActivePreviewUrl,
 }) => {
+  const W = model.lcd.width;
+  const H = model.lcd.height;
+  const maxFrames = model.lcd.maxFrames;
+
+  const createBlankFrame = (bgHex = '#000000'): LcdFrame => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, W, H);
+    return {
+      id: `blank-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      rgba: ctx.getImageData(0, 0, W, H).data,
+      delayMs: 100,
+      previewUrl: c.toDataURL('image/png'),
+    };
+  };
+
   const [fitMode, setFitMode] = React.useState<FitMode>('cover');
   const [bgColor, setBgColor] = React.useState('#000000');
   const [overlay, setOverlay] = React.useState<TextOverlay>({
@@ -216,7 +219,7 @@ export const LcdTab: React.FC<LcdTabProps> = ({
   };
 
   const duplicateActiveFrame = () => {
-    if (!activeFrame || frames.length >= XS75T_LCD.maxFrames) return;
+    if (!activeFrame || frames.length >= maxFrames) return;
     const copy: LcdFrame = {
       id: `dup-${Date.now()}`,
       rgba: new Uint8ClampedArray(activeFrame.rgba),
@@ -229,7 +232,7 @@ export const LcdTab: React.FC<LcdTabProps> = ({
   };
 
   const addBlankFrame = () => {
-    if (frames.length >= XS75T_LCD.maxFrames) return;
+    if (frames.length >= maxFrames) return;
     const blank = createBlankFrame(bgColor);
     onChangeFrames([...frames, blank]);
     setCurFrame(frames.length);
@@ -242,6 +245,11 @@ export const LcdTab: React.FC<LcdTabProps> = ({
 
   return (
     <div className="space-y-5">
+      {!model.lcd.enabled && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          当前机型 <strong>{model.name}</strong> 的布局 XML 声明不包含 TFT 彩屏（<code>menu screen=&quot;0&quot;</code>），如需传图请先切换至带屏幕机型。仍可尝试右侧「同步电脑时间」。
+        </div>
+      )}
       {/* Compact screen shortcut strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-2.5 text-[11px] text-zinc-300">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -365,7 +373,7 @@ export const LcdTab: React.FC<LcdTabProps> = ({
                 1.14 寸 TFT 彩屏（{W}×{H} RGB565）
               </h2>
               <p className="text-xs text-zinc-400">
-                支持 PNG / JPG / WebP / GIF（最多 {XS75T_LCD.maxFrames} 帧）与像素画笔逐帧编辑
+                支持 PNG / JPG / WebP / GIF（最多 {maxFrames} 帧）与像素画笔逐帧编辑
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

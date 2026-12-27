@@ -1,7 +1,15 @@
+import type { KeyboardModelDef } from '../data/devices';
 import { XS75T_LIGHT_DEFAULTS } from '../data/xs75tLayout';
 import type { Xs75tProfile } from '../hid/types';
 
-const STORAGE_KEY = 'helloganss_xs75t_profile_v1';
+const LEGACY_STORAGE_KEY = 'helloganss_xs75t_profile_v1';
+const PROFILE_KEY_PREFIX = 'helloganss_profile_v1_';
+const CUSTOM_MODELS_KEY = 'helloganss_custom_models_v1';
+const ACTIVE_MODEL_KEY = 'helloganss_active_model_v1';
+
+function profileKey(modelId: string): string {
+  return `${PROFILE_KEY_PREFIX}${modelId}`;
+}
 
 export function createDefaultProfile(): Xs75tProfile {
   return {
@@ -73,16 +81,20 @@ export function createDefaultProfile(): Xs75tProfile {
 
 function buildCyberPreset(): Record<number, string> {
   const c: Record<number, string> = {};
-  const accent = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 37, 55, 73, 84, 85, 91, 92, 93, 95, 96, 98, 103, 118, 119, 121]);
-  for (let i = 1; i <= 121; i++) {
+  const accent = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 37, 55, 73, 84, 85, 91, 92, 93, 95, 96, 98, 103, 117, 118, 119, 120, 121]);
+  for (let i = 1; i <= 142; i++) {
     c[i] = accent.has(i) ? '#a855f7' : '#22d3ee';
   }
   return c;
 }
 
-export function loadProfile(): Xs75tProfile {
+export function loadProfile(modelId = 'xs75t'): Xs75tProfile {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    let raw = localStorage.getItem(profileKey(modelId));
+    // Migrate legacy XS75T storage key automatically
+    if (!raw && modelId === 'xs75t') {
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    }
     if (!raw) return createDefaultProfile();
     const parsed = JSON.parse(raw) as Partial<Xs75tProfile>;
     if (parsed.version !== 1) return createDefaultProfile();
@@ -103,20 +115,63 @@ export function loadProfile(): Xs75tProfile {
   }
 }
 
-export function saveProfile(profile: Xs75tProfile): void {
+export function saveProfile(profile: Xs75tProfile, modelId = 'xs75t'): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+    localStorage.setItem(profileKey(modelId), JSON.stringify(profile));
   } catch {
     // ignore quota errors
   }
 }
 
-export function exportProfileJson(profile: Xs75tProfile): void {
+export function loadCustomModels(): KeyboardModelDef[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_MODELS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (m): m is KeyboardModelDef =>
+        !!m &&
+        typeof m === 'object' &&
+        typeof (m as KeyboardModelDef).id === 'string' &&
+        typeof (m as KeyboardModelDef).name === 'string' &&
+        Array.isArray((m as KeyboardModelDef).keys)
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomModels(models: KeyboardModelDef[]): void {
+  try {
+    localStorage.setItem(CUSTOM_MODELS_KEY, JSON.stringify(models));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadActiveModelId(): string {
+  try {
+    return localStorage.getItem(ACTIVE_MODEL_KEY) || 'xs75t';
+  } catch {
+    return 'xs75t';
+  }
+}
+
+export function saveActiveModelId(id: string): void {
+  try {
+    localStorage.setItem(ACTIVE_MODEL_KEY, id);
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function exportProfileJson(profile: Xs75tProfile, modelId = 'xs75t'): void {
   const blob = new Blob([JSON.stringify(profile, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `helloganss-xs75t-profile-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `helloganss-${modelId}-profile-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
 }

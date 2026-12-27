@@ -1,10 +1,12 @@
 import React from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { XS75T_BOARD, XS75T_KEYS, type Xs75tKeyDef } from '../data/xs75tLayout';
+import { XS75T_MODEL, type KeyboardModelDef } from '../data/devices';
+import type { Xs75tKeyDef } from '../data/xs75tLayout';
 import type { KeyAction, MacroDef } from '../hid/types';
 import { formatActionShort } from '../utils/keyDisplay';
 
 interface KeyboardCanvasProps {
+  model?: KeyboardModelDef;
   mode: 'keymap' | 'rgb';
   selectedKeyIndex?: number | null;
   highlightKeyIndices?: number[];
@@ -43,9 +45,11 @@ const SHORT_NAMES: Record<string, string> = {
   'Brightness+': 'ˆ',
   'Brightness-': 'ˇ',
   Enter: 'Enter',
+  '//': '/',
 };
 
 export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
+  model = XS75T_MODEL,
   mode,
   selectedKeyIndex,
   highlightKeyIndices = [],
@@ -106,8 +110,21 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
       <div className={`${collapsed ? '' : 'mb-2'} flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-zinc-500`}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono tracking-wider uppercase text-zinc-400">
-            XS75T · 75% Tri-Mode + 1.14&quot; TFT + Knob + 5-Way Joystick
+            {model.name} · {model.subtitle}
           </span>
+          {model.source === 'custom-xml' ? (
+            <span className="rounded border border-violet-500/40 bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-200">
+              XML 动态生成
+            </span>
+          ) : model.verified ? (
+            <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+              已实测
+            </span>
+          ) : (
+            <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+              待实测
+            </span>
+          )}
           {stageBadge && (
             <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium text-cyan-300">
               {stageBadge}
@@ -143,10 +160,10 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
       </div>
 
       {!collapsed && (
-        /* Responsive aspect-ratio board container matching 800x300 official coordinates */
+        /* Responsive aspect-ratio board container matching official coordinates */
         <div
           className="relative mx-auto w-full max-w-[1040px] overflow-hidden rounded-xl border border-zinc-800/90 bg-zinc-950/90 shadow-inner"
-          style={{ aspectRatio: `${XS75T_BOARD.width} / ${XS75T_BOARD.height}` }}
+          style={{ aspectRatio: `${model.board.width} / ${model.board.height}` }}
         >
           {/* Subtle chassis grid & accent edge */}
           <div
@@ -158,50 +175,56 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
             }}
           />
 
-          {/* Visual Rotary Knob Ring (top-right, around keyIndex 14/15/16) */}
-          <div
-            className="pointer-events-none absolute rounded-full border-2 border-zinc-600/80 bg-gradient-to-br from-zinc-700 to-zinc-900 shadow-lg"
-            style={{
-              left: `${(716 / XS75T_BOARD.width) * 100}%`,
-              top: `${(9 / XS75T_BOARD.height) * 100}%`,
-              width: `${(42 / XS75T_BOARD.width) * 100}%`,
-              height: `${(42 / XS75T_BOARD.height) * 100}%`,
-            }}
-          />
+          {/* Visual Rotary Knob Ring (model-conditional) */}
+          {model.decor?.knobRing && (
+            <div
+              className="pointer-events-none absolute rounded-full border-2 border-zinc-600/80 bg-gradient-to-br from-zinc-700 to-zinc-900 shadow-lg"
+              style={{
+                left: `${(model.decor.knobRing.x / model.board.width) * 100}%`,
+                top: `${(model.decor.knobRing.y / model.board.height) * 100}%`,
+                width: `${(model.decor.knobRing.w / model.board.width) * 100}%`,
+                height: `${(model.decor.knobRing.h / model.board.height) * 100}%`,
+              }}
+            />
+          )}
 
-          {/* Dedicated decorative TFT mini-status bar above right cluster */}
-          <div
-            className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded border border-zinc-700/80 bg-black/95 shadow-inner"
-            style={{
-              left: `${(84 / XS75T_BOARD.width) * 100}%`,
-              top: `${(11 / XS75T_BOARD.height) * 100}%`,
-              width: `${(41 / XS75T_BOARD.width) * 100}%`,
-              height: `${(36 / XS75T_BOARD.height) * 100}%`,
-            }}
-          >
-            {lcdPreviewUrl ? (
-              <img src={lcdPreviewUrl} alt="TFT" className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex flex-col items-center justify-center leading-none text-cyan-300">
-                <span className="font-mono text-[clamp(6px,0.75vw,10px)] font-bold">{timeStr.slice(0, 5)}</span>
-                <span className="font-mono text-[clamp(5px,0.55vw,8px)] text-zinc-400">{dateStr}</span>
-              </div>
-            )}
-          </div>
+          {/* Dedicated decorative TFT mini-status screen (model-conditional) */}
+          {model.lcd.enabled && model.decor?.tftMini && (
+            <div
+              className="pointer-events-none absolute flex items-center justify-center overflow-hidden rounded border border-zinc-700/80 bg-black/95 shadow-inner"
+              style={{
+                left: `${(model.decor.tftMini.x / model.board.width) * 100}%`,
+                top: `${(model.decor.tftMini.y / model.board.height) * 100}%`,
+                width: `${(model.decor.tftMini.w / model.board.width) * 100}%`,
+                height: `${(model.decor.tftMini.h / model.board.height) * 100}%`,
+              }}
+            >
+              {lcdPreviewUrl ? (
+                <img src={lcdPreviewUrl} alt="TFT" className="h-full w-full object-cover" />
+              ) : (
+                <div className="flex flex-col items-center justify-center leading-none text-cyan-300">
+                  <span className="font-mono text-[clamp(6px,0.75vw,10px)] font-bold">{timeStr.slice(0, 5)}</span>
+                  <span className="font-mono text-[clamp(5px,0.55vw,8px)] text-zinc-400">{dateStr}</span>
+                </div>
+              )}
+            </div>
+          )}
 
-          {/* Visual 5-Way Joystick Ring */}
-          <div
-            className="pointer-events-none absolute rounded-full border border-zinc-700 bg-zinc-900/90 shadow-inner"
-            style={{
-              left: `${(718 / XS75T_BOARD.width) * 100}%`,
-              top: `${(187 / XS75T_BOARD.height) * 100}%`,
-              width: `${(51 / XS75T_BOARD.width) * 100}%`,
-              height: `${(48 / XS75T_BOARD.height) * 100}%`,
-            }}
-          />
+          {/* Visual 5-Way Joystick Ring (model-conditional) */}
+          {model.decor?.joystickRing && (
+            <div
+              className="pointer-events-none absolute rounded-full border border-zinc-700 bg-zinc-900/90 shadow-inner"
+              style={{
+                left: `${(model.decor.joystickRing.x / model.board.width) * 100}%`,
+                top: `${(model.decor.joystickRing.y / model.board.height) * 100}%`,
+                width: `${(model.decor.joystickRing.w / model.board.width) * 100}%`,
+                height: `${(model.decor.joystickRing.h / model.board.height) * 100}%`,
+              }}
+            />
+          )}
 
-          {/* Render all 88 official XS75T keys */}
-          {XS75T_KEYS.map((k) => {
+          {/* Render all keys for the active keyboard model */}
+          {model.keys.map((k) => {
             const action = layerActions[k.keyIndex];
             const isModified = !!action && action.type !== 'default';
             const isDisabled = action?.type === 'disable';
@@ -220,10 +243,10 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
                   : k.name;
 
             const style: React.CSSProperties = {
-              left: `${(k.x / XS75T_BOARD.width) * 100}%`,
-              top: `${(k.y / XS75T_BOARD.height) * 100}%`,
-              width: `${(k.w / XS75T_BOARD.width) * 100}%`,
-              height: `${(k.h / XS75T_BOARD.height) * 100}%`,
+              left: `${(k.x / model.board.width) * 100}%`,
+              top: `${(k.y / model.board.height) * 100}%`,
+              width: `${(k.w / model.board.width) * 100}%`,
+              height: `${(k.h / model.board.height) * 100}%`,
             };
 
             if (isHighlighted) {

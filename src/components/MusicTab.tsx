@@ -9,19 +9,20 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
+import type { KeyboardModelDef } from '../data/devices';
 import {
   MUSIC_BACK_MODES,
   MUSIC_FORE_MODES,
   sampleSpectrumPalette,
   scaleRgb,
 } from '../data/musicModes';
-import { XS75T_BOARD, XS75T_KEYS } from '../data/xs75tLayout';
 import { rgbToHex } from '../hid/protocol';
 import type { MusicPreset, TransportMode, Xs75tTransport } from '../hid/types';
 
 type AudioSource = 'demo' | 'display' | 'mic';
 
 interface MusicTabProps {
+  model: KeyboardModelDef;
   mode: TransportMode;
   presets: MusicPreset[];
   activePresetId: string;
@@ -31,6 +32,7 @@ interface MusicTabProps {
 }
 
 export const MusicTab: React.FC<MusicTabProps> = ({
+  model,
   mode,
   presets,
   activePresetId,
@@ -48,6 +50,8 @@ export const MusicTab: React.FC<MusicTabProps> = ({
 
   const presetRef = React.useRef(activePreset);
   presetRef.current = activePreset;
+  const modelRef = React.useRef(model);
+  modelRef.current = model;
   const onPreviewRef = React.useRef(onPreviewColors);
   onPreviewRef.current = onPreviewColors;
 
@@ -103,17 +107,18 @@ export const MusicTab: React.FC<MusicTabProps> = ({
         cols21[c] = Math.round(norm * 6);
       }
 
+      const m = modelRef.current;
       const nextColors: Record<number, string> = {};
       const backScale = p.backBrightness / 100;
-      for (const k of XS75T_KEYS) {
+      for (const k of m.keys) {
         const colIdx = Math.min(20, Math.max(0, k.col));
         const colHeight = cols21[colIdx];
-        const rowFromBottom = XS75T_BOARD.rows - 1 - k.row;
+        const rowFromBottom = m.board.rows - 1 - k.row;
         let rgb: [number, number, number];
         if (rowFromBottom < colHeight) {
-          rgb = sampleSpectrumPalette(p.foreMode, false, k.col, k.row, XS75T_BOARD.cols, XS75T_BOARD.rows, t);
+          rgb = sampleSpectrumPalette(p.foreMode, false, k.col, k.row, m.board.cols, m.board.rows, t);
         } else {
-          const bg = sampleSpectrumPalette(p.backMode, true, k.col, k.row, XS75T_BOARD.cols, XS75T_BOARD.rows, t);
+          const bg = sampleSpectrumPalette(p.backMode, true, k.col, k.row, m.board.cols, m.board.rows, t);
           rgb = scaleRgb(bg, backScale);
         }
         nextColors[k.lightIndex] = rgbToHex(rgb[0], rgb[1], rgb[2]);
@@ -177,8 +182,8 @@ export const MusicTab: React.FC<MusicTabProps> = ({
 
       if (!sampleCanvasRef.current) {
         const c = document.createElement('canvas');
-        c.width = XS75T_BOARD.cols;
-        c.height = XS75T_BOARD.rows;
+        c.width = modelRef.current.board.cols;
+        c.height = modelRef.current.board.rows;
         sampleCanvasRef.current = c;
       }
 
@@ -218,12 +223,15 @@ export const MusicTab: React.FC<MusicTabProps> = ({
         }
 
         // Optional screen sampling for foreMode === 11 (屏光联动)
+        const m = modelRef.current;
         let screenPixels: Uint8ClampedArray | null = null;
         if (p.foreMode === 11 && videoRef.current && videoRef.current.readyState >= 2 && sampleCanvasRef.current) {
+          sampleCanvasRef.current.width = m.board.cols;
+          sampleCanvasRef.current.height = m.board.rows;
           const sctx = sampleCanvasRef.current.getContext('2d', { willReadFrequently: true });
           if (sctx) {
-            sctx.drawImage(videoRef.current, 0, 0, XS75T_BOARD.cols, XS75T_BOARD.rows);
-            screenPixels = sctx.getImageData(0, 0, XS75T_BOARD.cols, XS75T_BOARD.rows).data;
+            sctx.drawImage(videoRef.current, 0, 0, m.board.cols, m.board.rows);
+            screenPixels = sctx.getImageData(0, 0, m.board.cols, m.board.rows).data;
           }
         }
 
@@ -231,19 +239,19 @@ export const MusicTab: React.FC<MusicTabProps> = ({
         const entries: Array<[number, number, number, number]> = [];
         const backScale = p.backBrightness / 100;
 
-        for (const k of XS75T_KEYS) {
+        for (const k of m.keys) {
           const colIdx = Math.min(20, Math.max(0, k.col));
           const colHeight = cols21[colIdx]; // 0..6
-          const rowFromBottom = XS75T_BOARD.rows - 1 - k.row; // 0 bottom .. 5 top
+          const rowFromBottom = m.board.rows - 1 - k.row; // 0 bottom .. 5 top
           let rgb: [number, number, number];
 
           if (p.foreMode === 11 && screenPixels) {
-            const px = (k.row * XS75T_BOARD.cols + k.col) * 4;
+            const px = (k.row * m.board.cols + k.col) * 4;
             rgb = [screenPixels[px], screenPixels[px + 1], screenPixels[px + 2]];
           } else if (rowFromBottom < colHeight) {
-            rgb = sampleSpectrumPalette(p.foreMode, false, k.col, k.row, XS75T_BOARD.cols, XS75T_BOARD.rows, t);
+            rgb = sampleSpectrumPalette(p.foreMode, false, k.col, k.row, m.board.cols, m.board.rows, t);
           } else {
-            const bg = sampleSpectrumPalette(p.backMode, true, k.col, k.row, XS75T_BOARD.cols, XS75T_BOARD.rows, t);
+            const bg = sampleSpectrumPalette(p.backMode, true, k.col, k.row, m.board.cols, m.board.rows, t);
             rgb = scaleRgb(bg, backScale);
           }
           nextColors[k.lightIndex] = rgbToHex(rgb[0], rgb[1], rgb[2]);
