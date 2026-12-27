@@ -1,6 +1,6 @@
 # HELLOGANSS WebHID 网页版驱动
 
-面向 **HelloGanss XS75T** 三模机械键盘（1.14 寸 `240×135` TFT 彩屏、音量旋钮、五向摇杆、RGB 背光、`HFD80CP100` 主控）的纯前端开源 WebHID 网页驱动。无需安装任何客户端或后台服务，配置写入板载闪存后关闭网页依然生效。
+面向 **HelloGanss** 机械键盘的纯前端开源 WebHID 网页驱动，无需安装任何客户端或后台服务，配置写入板载闪存后关闭网页依然生效。**目前实测机型：XS75T**（三模、1.14 寸 `240×135` TFT 彩屏、音量旋钮、五向摇杆、RGB 背光、`HFD80CP100` 主控）。
 
 > **在线使用（GitHub Pages 免费托管）**：[https://niyouqianma.github.io/helloganss-web/](https://niyouqianma.github.io/helloganss-web/)  
 > （连接真实键盘需使用 **Chrome / Edge** 浏览器；无设备或其他浏览器可点击「演示模式」完整体验界面）

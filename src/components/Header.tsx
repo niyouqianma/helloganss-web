@@ -62,7 +62,7 @@ export const Header: React.FC<HeaderProps> = ({
                 WebHID
               </span>
             </div>
-            <p className="text-xs text-zinc-400">开源网页版驱动 · 免安装直连板载闪存</p>
+            <p className="text-xs text-zinc-400">开源网页版驱动 · 免安装直连板载闪存 · 目前实测 XS75T</p>
           </div>
         </div>
 
