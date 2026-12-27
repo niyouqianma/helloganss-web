@@ -1,16 +1,46 @@
 # HELLOGANSS WebHID 网页版驱动
 
-面向 **HelloGanss** 机械键盘的纯前端开源 WebHID 网页驱动，无需安装任何客户端或后台服务，配置写入板载闪存后关闭网页依然生效。**目前实测机型：XS75T**（三模、1.14 寸 `240×135` TFT 彩屏、音量旋钮、五向摇杆、RGB 背光、`HFD80CP100` 主控）。
+本项目目标是打造面向 **HelloGanss 全系机械键盘** 的纯前端开源 WebHID 网页版驱动，无需安装任何客户端或后台服务，配置写入板载闪存后关闭网页依然生效。
+
+> **当前进度**：由于作者手头仅有 **XS75T** 真机，**目前仅完成并实测支持 `XS75T` 机型**。  
+> 非常欢迎持有其他 HelloGanss 型号的玩家参与测试，并通过 [GitHub Issues](https://github.com/niyouqianma/helloganss-web/issues/new) 提交实测结果、设备参数与布局数据，一起把更多型号补齐！
 
 > **在线使用（GitHub Pages 免费托管）**：[https://niyouqianma.github.io/helloganss-web/](https://niyouqianma.github.io/helloganss-web/)  
 > （连接真实键盘需使用 **Chrome / Edge** 浏览器；无设备或其他浏览器可点击「演示模式」完整体验界面）
 
-> 协议逆向自官方驱动 `DeviceDriver.exe` 与 `mui.dll`，详见 [PROTOCOL.md](./PROTOCOL.md)。
+> 协议逆向记录（目前基于 XS75T 官方驱动 `DeviceDriver.exe` 与 `mui.dll`），详见 [PROTOCOL.md](./PROTOCOL.md)。
 
-## 功能一览
+## 机型支持列表
+
+| 型号 | USB VID / PID | 主控方案 | 当前状态 |
+| :--- | :--- | :--- | :--- |
+| **XS75T** | `0x05AC / 0x024F` | `HFD80CP100` | ✅ 已完整支持并实测（2.4G / USB 有线、改键、20 种内置灯效、自定义 RGB、实时灯效、音乐律动、宏、1.14" TFT 彩屏、系统设置） |
+| **其他 HelloGanss 型号**（如 XS75 / XS87 / XS98 / GS / ALT / HS 等） | 待收集 | 待收集 | ⏳ 暂未适配，欢迎提交数据与实测反馈 |
+
+## 社区共建：提交实测结果与新机型数据
+
+欢迎点击 [**新建 Issue**](https://github.com/niyouqianma/helloganss-web/issues/new) 提交反馈，哪怕没有开发或逆向经验也可以轻松帮忙：
+
+### 1. XS75T 用户（实测反馈）
+- 连接模式（USB 有线 / 2.4G 无线）与固件版本
+- 浏览器与操作系统版本（如 Chrome 13x / Edge 13x / Windows 11 / macOS）
+- 哪些功能正常生效、哪些功能存在异常或报错
+- 如遇问题，请点击页面右上角 **「HID 日志」** 抽屉并附上对应的 TX/RX 报文记录或截图
+
+### 2. 其他 HelloGanss 机型用户（提交适配数据）
+1. **基本型号信息**：完整型号、配列键数、连接方式（有线 / 2.4G / 蓝牙）、是否带旋钮 / 五向摇杆 / 彩屏（以及屏幕分辨率）。
+2. **USB VID / PID 与接口信息**：在 Windows 设备管理器，或在 Chrome 地址栏打开 `chrome://device-log` 查看键盘本体与 2.4G 接收器的 `VID` / `PID`（以及 WebHID 弹窗里显示的设备名称）。
+3. **官方驱动配套信息**：你使用的官方驱动版本号或官网下载链接；如有本地安装目录，可提供对应机型的键位布局 XML（如 `layouts/*.xml`、`device/*.xml`）。**注意：请勿上传闭源 `.exe` / `.dll` 或固件文件。**
+4. **连接实测与日志**：如果直接用当前网页连接测试，欢迎记录能否识别设备、电量 / 灯效 / 改键是否生效，并贴出右上角 **「HID 日志」** 记录。
+
+### 3. 开发者 Pull Request 指南
+- 新增机型键位坐标与灯珠索引：参考 [src/data/xs75tLayout.ts](./src/data/xs75tLayout.ts) 在 `src/data/` 下添加对应布局文件。
+- 扩展设备过滤 `VID / PID` 与传输通道差异：修改 [src/hid/transport.ts](./src/hid/transport.ts) 与 [src/hid/protocol.ts](./src/hid/protocol.ts)。
+- 提交 PR 前请确保 `npm test` 与 `npm run build` 全部通过。
+
+## 当前已实现功能一览（以 XS75T 为例）
 
 - **常驻模拟键盘舞台**：全部 9 个菜单常驻交互预览，支持 20 种内置灯效动态预览、逐键涂色、系统锁键与说明书组合键实时高亮、折叠/展开。
-
 - **双模连接**：支持 **2.4G 无线接收器** 与 **USB 有线** 连接（蓝牙模式不支持配置，与官方驱动一致）。支持实时电量查询和 `HID 调试日志` 抽屉查看所有 TX/RX 报文。
 - **按键映射（Base / Fn 双层）**：精确还原 XS75T 的 88 个可配置单元（含旋钮与五向摇杆），支持单键、组合键（含实时捕获）、多键同时触发、禁用、鼠标、多媒体、Windows 快捷键与宏绑定。
 - **20 种内置灯效**：完整支持亮度、速度、方向、多彩、自定义颜色调节。
