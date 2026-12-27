@@ -56,7 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-bold tracking-tight text-zinc-100">
-                HELLOGANSS XS75T
+                HELLOGANSS
               </h1>
               <span className="rounded-md border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 font-mono text-[10px] font-medium text-cyan-400">
                 WebHID
